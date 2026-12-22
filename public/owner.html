@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Owner</title><link rel="stylesheet" href="/style.css"></head>
+<body><div class="wrap" id="app">Loading…</div><dialog id="dlg"></dialog><script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script><script src="/common.js"></script>
+<script>
+let D,tab='Orders',timer,seen=null,base=location.origin,last='';
+const money=n=>esc(D.settings.currency)+Math.round(n*100)/100;
+async function load(force){try{const n=await api('/api/owner');theme(n.settings);
+  const p=n.orders.filter(o=>o.status==='pending').map(o=>o.no);if(seen&&p.some(i=>!seen.includes(i)))beep();seen=p;
+  const s=JSON.stringify(n);D=n;if(force===true||(tab==='Orders'&&s!==last)){last=s;draw()}
+}catch(e){if(e.status===401){clearInterval(timer);loginForm('owner',start)}}}
+const card=o=>`<div class="card"><h3>Table ${o.table} · #${o.no}</h3><div class="muted">${ago(o.at)} · ${o.status}</div>${lines(o)}${o.help?'':`<b>${money(o.total)}</b>`}<div class="row">${o.status==='pending'?`<button class="pri" data-no="${o.no}" data-s="approved">${o.help?'Done':'Approve'}</button>${o.help?'':`<button data-no="${o.no}" data-s="rejected">Reject</button>`}`:o.status==='ready'?`<button data-no="${o.no}" data-s="served">Mark served</button>`:''}</div></div>`;
+function draw(){const S=D.settings;let h='';
+  if(tab==='Orders'){const open=D.orders.filter(o=>!o.closed),p=open.filter(o=>o.status==='pending'),a=open.filter(o=>!o.help&&['approved','cooking','ready'].includes(o.status));
+    const bills={};open.filter(o=>!o.help&&!['pending','rejected'].includes(o.status)).forEach(o=>bills[o.table]=(bills[o.table]||0)+o.total);
+    h=`<h2>Waiting for approval (${p.length})</h2><div class="grid">${p.map(card).join('')||'<p>Nothing waiting.</p>'}</div><h2>In the kitchen</h2><div class="grid">${a.map(card).join('')||'<p>None.</p>'}</div><h2>Table bills</h2><div class="grid">${Object.entries(bills).map(([t,v])=>`<div class="card"><h3>Table ${t}: ${money(v)}</h3><button data-close="${t}">Paid, clear table</button></div>`).join('')||'<p>No open bills.</p>'}</div>`}
+  else if(tab==='Menu')h=`<button class="pri" data-edit="">Add dish</button><div class="grid">${D.menu.map(d=>`<div class="card"><h3>${esc(d.emoji)} ${esc(d.name)}</h3><div>${esc(d.cat)} · ${money(d.price)}</div><div class="muted">${{on:'On the menu',soldout:'Sold out',archived:'Old dish (hidden)'}[d.status]}</div><button data-edit="${d.id}">Edit</button></div>`).join('')}</div>`;
+  else if(tab==='Customise'){const L={name:'Restaurant name',tagline:'Tagline',accent:'Accent colour',background:'Background colour',currency:'Currency symbol',tax:'Tax %',tables:'Number of tables',notice:'Announcement to customers',payText:'Payment message',showNotes:'Kitchen notes',showSpice:'Spice choice',showAddons:'Add-ons',showVegFilter:'Veg-only filter',showHelp:'Need-help button',ordering:'Accept orders'};
+    h=`<form id="set" class="card">${Object.entries(S).map(([k,v])=>`<label>${typeof v==='boolean'?`<input type="checkbox" name="${k}" ${v?'checked':''}> ${L[k]}`:`${L[k]}<input name="${k}" type="${k==='accent'||k==='background'?'color':typeof v==='number'?'number':'text'}" value="${esc(v)}">`}</label>`).join('')}<button class="pri">Save changes</button> <span role="status"></span></form>
+    <form id="pins" class="card"><h3>Change a PIN</h3><label>Screen<select name="role"><option value="owner">Owner<option value="kitchen">Kitchen</select></label><label>New PIN (6 to 10 digits)<input name="pin" type="password" inputmode="numeric" required></label><button class="pri">Change PIN</button> <span role="status"></span></form>`}
+  else h=`<div class="noprint"><label>Address customers will open<input id="base" value="${esc(base)}"></label>${/localhost|127\.0\.0\.1/.test(base)?'<p>⚠️ Phones cannot open "localhost". Use the address printed by the server.</p>':''}<button class="pri" onclick="print()">Print QR codes</button></div><div class="grid">${D.tables.map(t=>`<div class="card" style="text-align:center"><h3>Table ${t.n}</h3><div class="qr" data-u="${esc(base+'/?t='+t.n+'&k='+t.k)}" style="background:#fff;padding:12px;display:inline-block"></div><div>Scan to order</div></div>`).join('')}</div>`;
+  $('#app').innerHTML=`<div class="row noprint"><h1>👑 ${esc(S.name)}</h1></div><div class="row noprint">${['Orders','Menu','Customise','QR codes'].map(x=>`<button data-tab="${x}" class="${x===tab?'on':''}">${x}</button>`).join('')}<button onclick="logout()">Log out</button></div>${h}`;
+  document.querySelectorAll('.qr').forEach(q=>window.QRCode?new QRCode(q,{text:q.dataset.u,width:160,height:160}):q.textContent=q.dataset.u)}
+document.addEventListener('click',async e=>{const d=e.target.dataset;
+  try{if(d.tab){tab=d.tab;draw()}else if(d.no){await api('/api/status',{no:+d.no,status:d.s});load(true)}
+  else if(d.close){await api('/api/close',{table:+d.close});load(true)}
+  else if(e.target.id==='x')$('#dlg').close();
+  else if('edit' in d){const m=D.menu.find(x=>x.id===d.edit)||{id:'',name:'',cat:'Mains',price:100,desc:'',addons:'',emoji:'🍽️',veg:true,spice:false,status:'on'};
+    const i=(n,l,type='text')=>`<label>${l}<input name="${n}" type="${type}" step="any" value="${esc(m[n])}"></label>`,c=(n,l)=>`<label><input type="checkbox" name="${n}" ${m[n]?'checked':''}> ${l}</label>`;
+    $('#dlg').innerHTML=`<form id="dish" data-id="${m.id}">${i('name','Name')}${i('cat','Category')}${i('price','Price','number')}${i('emoji','Picture (emoji)')}${i('desc','Description')}${i('addons','Add-ons, like Cheese:40, Large:30')}${c('veg','Vegetarian')}${c('spice','Spice choice')}<label>Status<select name="status">${[['on','On the menu'],['soldout','Sold out'],['archived','Old dish (hidden)']].map(([v,l])=>`<option value="${v}" ${v===m.status?'selected':''}>${l}`).join('')}</select></label><button class="pri">Save dish</button> <button type="button" id="x">Close</button></form>`;$('#dlg').showModal()}
+  }catch(x){alert(x.message);load(true)}});
+document.addEventListener('change',e=>{if(e.target.id==='base'){base=e.target.value.replace(/\/+$/,'');draw()}});
+document.addEventListener('submit',async e=>{const f=e.target;if(!['set','pins','dish'].includes(f.getAttribute('id')))return;e.preventDefault();const b=Object.fromEntries(new FormData(f));
+  try{if(f.getAttribute('id')==='set'){for(const[k,v]of Object.entries(D.settings))if(typeof v==='boolean')b[k]=k in b;await api('/api/settings',b)}
+    else if(f.getAttribute('id')==='pins')await api('/api/pins',b);
+    else{b.id=f.dataset.id;b.veg='veg' in b;b.spice='spice' in b;await api('/api/dish',b);$('#dlg').close()}
+    await load(true);const s=$(`#${f.getAttribute('id')} [role=status]`);if(s)s.textContent='Saved'}catch(x){alert(x.message)}});
+function start(){load(true);timer=setInterval(load,3000)}
+start();
+</script></body></html>

@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Menu</title><link rel="stylesheet" href="/style.css"></head>
+<body><div class="wrap" id="app">Loading…</div><div id="bar" hidden><button class="pri" id="cartBtn"></button></div><dialog id="dlg"></dialog><script src="/common.js"></script>
+<script>
+const q=new URLSearchParams(location.search),t=+q.get('t'),k=q.get('k');
+let D,cart=[],cat='All',veg=false,last='';
+const money=n=>esc(D.settings.currency)+Math.round(n*100)/100;
+const LABEL={pending:'Waiting for approval',approved:'Sent to kitchen',cooking:'Cooking',ready:'Ready, please collect',served:'Served',rejected:'Not accepted'};
+async function load(){try{const n=await api(`/api/menu?t=${t}&k=${encodeURIComponent(k)}`),s=JSON.stringify(n);if(s!==last){last=s;D=n;draw()}}catch(e){if(!D)$('#app').innerHTML=`<h2>${esc(e.message)}</h2>`}}
+function draw(){const S=D.settings;theme(S);
+  const cats=['All',...new Set(D.menu.map(d=>d.cat))];if(!cats.includes(cat))cat='All';
+  const list=D.menu.filter(d=>(cat==='All'||d.cat===cat)&&(!veg||!S.showVegFilter||d.veg));
+  const mine=D.orders.filter(o=>!o.help);
+  $('#app').innerHTML=`<header><h1>${esc(S.name)}</h1><div>${esc(S.tagline)} · Table ${t}</div></header>`+
+  (S.notice?`<div class="card">${esc(S.notice)}</div>`:'')+
+  mine.map(o=>`<div class="card"><b>Order #${o.no}: ${LABEL[o.status]}</b>${lines(o)}</div>`).join('')+
+  (mine.length?`<p><b>Bill: ${money(mine.filter(o=>o.status!=='rejected'&&o.status!=='pending').reduce((s,o)=>s+o.total,0))}</b> (approved orders, tax included). ${esc(S.payText)}</p>`:'')+
+  `<div class="row">${cats.map(c=>`<button data-cat="${esc(c)}" class="${c===cat?'on':''}">${esc(c)}</button>`).join('')}${S.showVegFilter?`<button id="veg" class="${veg?'on':''}">Veg only</button>`:''}${S.showHelp?'<button id="help">🙋 Need help</button>':''}</div>
+  <div class="grid">${list.map(d=>`<div class="card"><div class="emoji">${esc(d.emoji)}</div><h3>${d.veg?'🟢':'🔴'} ${esc(d.name)}</h3><div class="muted">${esc(d.desc)}</div><div class="row"><b>${money(d.price)}</b><button class="pri" data-add="${d.id}" ${d.status!=='on'||!S.ordering?'disabled':''}>${d.status!=='on'?'Sold out':S.ordering?'Add +':'Paused'}</button></div></div>`).join('')}</div>`;
+  bar()}
+function bar(){$('#bar').hidden=!cart.length;$('#cartBtn').textContent=`View cart (${cart.reduce((s,i)=>s+i.qty,0)}) · ${money(cart.reduce((s,i)=>s+i.qty*i.price,0))}`}
+function showCart(){if(!cart.length){$('#dlg').close();return}$('#dlg').innerHTML=`<h2>Your cart</h2>${cart.map((i,n)=>`<div class="row">${i.qty} × ${esc(i.name)} <button data-del="${n}">Remove</button></div>`).join('')}<p>Tax ${esc(D.settings.tax)}% is added to the total.</p><p role="alert"></p><button class="pri" id="place">Place order</button> <button id="x">Close</button>`;if(!$('#dlg').open)$('#dlg').showModal()}
+document.onclick=async e=>{const b=e.target.closest('button');if(!b)return;const S=D.settings;
+  if(b.dataset.cat){cat=b.dataset.cat;draw()}else if(b.id==='veg'){veg=!veg;draw()}
+  else if(b.id==='help'){try{await api('/api/help',{t,k});b.textContent='Staff have been told'}catch(x){b.textContent=x.message}}
+  else if(b.dataset.add){const d=D.menu.find(x=>x.id===b.dataset.add);
+    $('#dlg').innerHTML=`<form id="f" data-id="${d.id}"><h2>${esc(d.name)}</h2>${S.showSpice&&d.spice?'<label>Spice<select name="spice"><option>Mild<option selected>Medium<option>Hot</select></label>':''}${S.showAddons?d.addons.map(a=>`<label><input type="checkbox" name="a" value="${esc(a.name)}"> ${esc(a.name)} +${money(a.price)}</label>`).join(''):''}${S.showNotes?'<label>Note<input name="note" maxlength="80"></label>':''}<label>Quantity<input name="qty" type="number" value="1" min="1" max="20"></label><button class="pri">Add to cart</button> <button type="button" id="x">Close</button></form>`;$('#dlg').showModal()}
+  else if(b.id==='cartBtn')showCart();else if(b.id==='x')$('#dlg').close();
+  else if(b.dataset.del){cart.splice(+b.dataset.del,1);bar();showCart()}
+  else if(b.id==='place'){b.disabled=true;try{await api('/api/order',{t,k,items:cart});cart=[];$('#dlg').close();bar();load();scrollTo(0,0)}catch(x){$('#dlg [role=alert]').textContent=x.message;b.disabled=false}}
+};
+document.onsubmit=e=>{e.preventDefault();const f=e.target,v=new FormData(f),d=D.menu.find(x=>x.id===f.dataset.id),a=v.getAll('a');
+  cart.push({id:d.id,name:d.name,qty:Math.min(20,Math.max(1,parseInt(v.get('qty'))||1)),price:d.price+d.addons.filter(x=>a.includes(x.name)).reduce((s,x)=>s+x.price,0),addons:a,spice:v.get('spice'),note:v.get('note')});$('#dlg').close();bar()};
+load();setInterval(load,3000);
+</script></body></html>

@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kitchen</title><link rel="stylesheet" href="/style.css"></head>
+<body><div class="wrap" id="app">Loading…</div><script src="/common.js"></script>
+<script>
+let seen=null,timer;
+async function load(){try{const D=await api('/api/kitchen');theme(D.settings);
+  const ids=D.orders.map(o=>o.no);if(seen&&ids.some(i=>!seen.includes(i)))beep();seen=ids;
+  $('#app').innerHTML=`<div class="row"><h1>👨‍🍳 Kitchen</h1><button onclick="logout()">Log out</button></div><div class="grid">${D.orders.map(o=>`<div class="card"><h2>Table ${o.table} · #${o.no}</h2><div class="muted">${ago(o.at)}</div>${lines(o)}<div class="row"><button class="pri" data-no="${o.no}" data-s="${{approved:'cooking',cooking:'ready',ready:'served'}[o.status]}">${{approved:'Start cooking',cooking:'Mark ready',ready:'Mark served'}[o.status]}</button></div></div>`).join('')||'<p>No orders to cook.</p>'}</div>`;
+}catch(e){if(e.status===401){clearInterval(timer);loginForm('kitchen',start)}}}
+function start(){load();timer=setInterval(load,3000)}
+document.addEventListener('click',async e=>{const d=e.target.dataset;if(d.no){await api('/api/status',{no:+d.no,status:d.s}).catch(()=>{});load()}});
+start();
+</script></body></html>
