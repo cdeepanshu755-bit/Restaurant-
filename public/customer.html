@@ -7,34 +7,42 @@ let D,cart=[],cat='All',veg=false,last='',find='';
 const money=n=>esc(D.settings.currency)+Math.round(n*100)/100;
 const LABEL={pending:'Waiting for approval',approved:'Sent to kitchen',cooking:'Cooking',ready:'Ready, please collect',served:'Served',rejected:'Not accepted'};
 async function load(){try{const n=await api(`/api/menu?t=${t}&k=${encodeURIComponent(k)}`),s=JSON.stringify(n);if(s!==last){last=s;D=n;draw()}}catch(e){if(!D)$('#app').innerHTML=`<h2>${esc(e.message)}</h2>`}}
+let started=sessionStorage.getItem('started')==='1',slide=0,searching=false;
 function draw(){const S=D.settings;theme(S);
+  if(!started){$('#bar').hidden=true;$('#app').innerHTML=`<section class="welcome"><div class="logo">🍴</div><h1>${esc(S.name)}</h1><p class="muted">${esc(S.tagline)}</p><p>Table ${t}</p><button class="pri pill" id="start">View menu &amp; order</button>${S.showHelp?'<button class="light pill" id="help">Need help</button>':''}${S.notice?`<div class="offer">${esc(S.notice)}</div>`:''}</section>`;return}
   const cats=['All',...new Set(D.menu.map(d=>d.cat))];if(!cats.includes(cat))cat='All';
-  const list=D.menu.filter(d=>(cat==='All'||d.cat===cat)&&(!veg||!S.showVegFilter||d.veg)&&d.name.toLowerCase().includes(find.toLowerCase()));
-  const hero=D.menu.find(d=>d.img&&d.status==='on')||D.menu.find(d=>d.cat==='Mains')||D.menu[0]||{emoji:'🍽️',name:''};
-  const typing=document.activeElement?.id==='find';
-  const mine=D.orders.filter(o=>!o.help);
-  $('#app').innerHTML=`<nav class="top"><b><span class="logo">🍴</span> ${esc(S.name)}</b><span class="chip">Table ${t}</span></nav>
-  <section class="hero"><div><h1>${esc(S.headline)} <em>${esc(S.highlight)}</em><br>${esc(S.subline)}</h1><p class="muted">${esc(S.tagline)}</p><div class="row"><button class="pri" id="order">Order now</button>${S.showHelp?'<button id="help">Need help</button>':''}</div></div><div class="ring">${pic(hero,'big')}</div></section>`+
-  (S.notice?`<div class="card">${esc(S.notice)}</div>`:'')+
-  mine.map(o=>`<div class="card"><b>Order #${o.no}: ${LABEL[o.status]}</b>${lines(o)}</div>`).join('')+
-  (mine.length?`<p><b>Bill: ${money(mine.filter(o=>o.status!=='rejected'&&o.status!=='pending').reduce((s,o)=>s+o.total,0))}</b> (approved orders, tax included). ${esc(S.payText)}</p>`:'')+
-  `<div class="row between" id="menu"><h2>Our menu</h2><input id="find" type="search" placeholder="Search dishes" aria-label="Search dishes" value="${esc(find)}"></div><div class="tabs">${cats.map(c=>`<button data-cat="${esc(c)}" class="${c===cat?'on':''}">${esc(c)}</button>`).join('')}${S.showVegFilter?`<button id="veg" class="${veg?'on':''}">Veg only</button>`:''}</div>
-  <div class="grid">${list.map(d=>`<div class="card dish">${pic(d)}<h3>${d.veg?'🟢':'🔴'} ${esc(d.name)}</h3><div class="muted">${esc(d.desc)}</div><div class="row"><b>${money(d.price)}</b><button class="pri" data-add="${d.id}" ${d.status!=='on'||!S.ordering?'disabled':''}>${d.status!=='on'?'Sold out':S.ordering?'Add +':'Paused'}</button></div></div>`).join('')}</div>`;
+  const inCat=D.menu.filter(d=>(cat==='All'||d.cat===cat)&&(!veg||!S.showVegFilter||d.veg));
+  const list=inCat.filter(d=>d.name.toLowerCase().includes(find.toLowerCase()));
+  const feat=[...inCat].filter(d=>d.status==='on').sort((x,y)=>!!y.img-!!x.img),h=feat[(slide%feat.length+feat.length)%feat.length];
+  const mine=D.orders.filter(o=>!o.help),typing=document.activeElement?.id==='find';
+  const add=d=>`data-add="${d.id}" ${d.status!=='on'||!S.ordering?'disabled':''}`;
+  $('#app').innerHTML=`<nav class="top"><div class="tabs">${cats.map(c=>`<button data-cat="${esc(c)}" class="${c===cat?'on':''}">${esc(c)}</button>`).join('')}</div><button id="search" aria-label="Search">🔍</button><button id="cartIcon" aria-label="Cart">🛍️<sup>${cart.reduce((s,i)=>s+i.qty,0)||''}</sup></button></nav>
+  <div class="brand"><b>${esc(S.name)}</b><span>Table ${t}</span></div>
+  ${searching?`<input id="find" type="search" placeholder="Search dishes" aria-label="Search dishes" value="${esc(find)}">`:''}
+  ${S.notice?`<div class="offer">${esc(S.notice)}</div>`:''}
+  ${mine.map(o=>`<div class="card"><b>Order #${o.no}: ${LABEL[o.status]}</b>${lines(o)}</div>`).join('')}
+  ${mine.length?`<p><b>Bill: ${money(mine.filter(o=>o.status!=='rejected'&&o.status!=='pending').reduce((s,o)=>s+o.total,0))}</b> (approved orders, tax included). ${esc(S.payText)}</p>`:''}
+  ${h&&!find?`<section class="feature"><div class="cost">${money(h.price)}</div><div class="word">${esc(cat==='All'?h.cat:cat)}</div><div class="stage"><button class="arrow" data-slide="-1" aria-label="Previous dish">‹</button>${pic(h,'photo')}<button class="arrow" data-slide="1" aria-label="Next dish">›</button></div><h2>${esc(h.name)}</h2><p class="muted">${esc(h.desc)}</p><button class="pri pill" ${add(h)}>${S.ordering?'Order now':'Ordering paused'}</button></section>`:''}
+  <div class="row">${S.showVegFilter?`<button id="veg" class="${veg?'on':''}">Veg only</button>`:''}${S.showHelp?'<button id="help">Need help</button>':''}</div>
+  <div class="tiles">${list.map(d=>`<button class="tile" ${add(d)}>${pic(d,'photo')}<span><em>${d.veg?'🟢':'🔴'} ${esc(d.name)}</em><strong>${d.status!=='on'?'Sold out':money(d.price)}</strong></span></button>`).join('')||'<p>No dishes found.</p>'}</div>`;
   bar();if(typing){const f=$('#find');f.focus();f.setSelectionRange(find.length,find.length)}}
 document.oninput=e=>{if(e.target.id==='find'){find=e.target.value;draw()}};
 function bar(){$('#bar').hidden=!cart.length;$('#cartBtn').textContent=`View cart (${cart.reduce((s,i)=>s+i.qty,0)}) · ${money(cart.reduce((s,i)=>s+i.qty*i.price,0))}`}
 function showCart(){if(!cart.length){$('#dlg').close();return}$('#dlg').innerHTML=`<h2>Your cart</h2>${cart.map((i,n)=>`<div class="row">${i.qty} × ${esc(i.name)} <button data-del="${n}">Remove</button></div>`).join('')}<p>Tax ${esc(D.settings.tax)}% is added to the total.</p><p role="alert"></p><button class="pri" id="place">Place order</button> <button id="x">Close</button>`;if(!$('#dlg').open)$('#dlg').showModal()}
 document.onclick=async e=>{const b=e.target.closest('button');if(!b)return;const S=D.settings;
-  if(b.dataset.cat){cat=b.dataset.cat;draw()}else if(b.id==='veg'){veg=!veg;draw()}
-  else if(b.id==='order')$('#menu').scrollIntoView({behavior:'smooth'});
+  if(b.id==='start'){started=true;sessionStorage.setItem('started','1');draw();scrollTo(0,0)}
+  else if(b.dataset.slide){slide+=+b.dataset.slide;draw()}
+  else if(b.id==='search'){searching=!searching;find='';draw();$('#find')?.focus()}
+  else if(b.id==='cartIcon'){if(cart.length)showCart()}
+  else if(b.dataset.cat){cat=b.dataset.cat;slide=0;draw()}else if(b.id==='veg'){veg=!veg;draw()}
   else if(b.id==='help'){try{await api('/api/help',{t,k});b.textContent='Staff have been told'}catch(x){b.textContent=x.message}}
   else if(b.dataset.add){const d=D.menu.find(x=>x.id===b.dataset.add);
     $('#dlg').innerHTML=`<form id="f" data-id="${d.id}"><h2>${esc(d.name)}</h2>${S.showSpice&&d.spice?'<label>Spice<select name="spice"><option>Mild<option selected>Medium<option>Hot</select></label>':''}${S.showAddons?d.addons.map(a=>`<label><input type="checkbox" name="a" value="${esc(a.name)}"> ${esc(a.name)} +${money(a.price)}</label>`).join(''):''}${S.showNotes?'<label>Note<input name="note" maxlength="80"></label>':''}<label>Quantity<input name="qty" type="number" value="1" min="1" max="20"></label><button class="pri">Add to cart</button> <button type="button" id="x">Close</button></form>`;$('#dlg').showModal()}
   else if(b.id==='cartBtn')showCart();else if(b.id==='x')$('#dlg').close();
-  else if(b.dataset.del){cart.splice(+b.dataset.del,1);bar();showCart()}
-  else if(b.id==='place'){b.disabled=true;try{await api('/api/order',{t,k,items:cart});cart=[];$('#dlg').close();bar();load();scrollTo(0,0)}catch(x){$('#dlg [role=alert]').textContent=x.message;b.disabled=false}}
+  else if(b.dataset.del){cart.splice(+b.dataset.del,1);draw();showCart()}
+  else if(b.id==='place'){b.disabled=true;try{await api('/api/order',{t,k,items:cart});cart=[];$('#dlg').close();draw();load();scrollTo(0,0)}catch(x){$('#dlg [role=alert]').textContent=x.message;b.disabled=false}}
 };
 document.onsubmit=e=>{e.preventDefault();const f=e.target,v=new FormData(f),d=D.menu.find(x=>x.id===f.dataset.id),a=v.getAll('a');
-  cart.push({id:d.id,name:d.name,qty:Math.min(20,Math.max(1,parseInt(v.get('qty'))||1)),price:d.price+d.addons.filter(x=>a.includes(x.name)).reduce((s,x)=>s+x.price,0),addons:a,spice:v.get('spice'),note:v.get('note')});$('#dlg').close();bar()};
+  cart.push({id:d.id,name:d.name,qty:Math.min(20,Math.max(1,parseInt(v.get('qty'))||1)),price:d.price+d.addons.filter(x=>a.includes(x.name)).reduce((s,x)=>s+x.price,0),addons:a,spice:v.get('spice'),note:v.get('note')});$('#dlg').close();draw()};
 load();setInterval(load,3000);
 </script></body></html>

@@ -10,13 +10,13 @@ function fresh(){
   const menu=[['Starters','Paneer tikka',240,1],['Starters','Chicken 65',260,0],['Mains','Dal makhani',220,1],['Mains','Butter chicken',340,0],['Mains','Vegetable biryani',250,1],['Breads','Butter naan',60,1],['Drinks','Sweet lassi',90,1],['Desserts','Gulab jamun',100,1]]
     .map(([cat,name,price,veg],i)=>({id:'d'+i,cat,name,price,veg:!!veg,desc:'',addons:cat==='Mains'?'Extra gravy:40':'',spice:cat==='Mains'||cat==='Starters',status:'on',emoji:{Starters:'🍢',Mains:'🍛',Breads:'🫓',Drinks:'🥤',Desserts:'🍨'}[cat]}));
   return{secret:rand(32),pins:{owner:makePin(owner),kitchen:makePin(kitchen)},next:101,orders:[],menu,
-    settings:{name:'Your Restaurant',tagline:'Scan, order, enjoy.',accent:'#ff2d37',background:'#111113',headline:'Fresh and',highlight:'hot food',subline:'straight to your table',currency:'₹',tax:5,tables:12,
+    settings:{name:'Your Restaurant',tagline:'Scan, order, enjoy.',accent:'#ffb400',background:'#0d0d0d',currency:'₹',tax:5,tables:12,
       notice:'',payText:'Please pay at the counter.',showNotes:true,showSpice:true,showAddons:true,showVegFilter:true,showHelp:true,ordering:true}};
 }
 let db=fs.existsSync(FILE)?JSON.parse(fs.readFileSync(FILE,'utf8')):fresh();
 db.images=db.images||{};
-for(const[k,v]of Object.entries({headline:'Fresh and',highlight:'hot food',subline:'straight to your table'}))db.settings[k]??=v;
-if(db.settings.accent==='#ff5a1f'&&db.settings.background==='#170b1f'){db.settings.accent='#ff2d37';db.settings.background='#111113'}
+for(const k of['headline','highlight','subline'])delete db.settings[k];
+if(['#ff5a1f#170b1f','#ff2d37#111113'].includes(db.settings.accent+db.settings.background)){db.settings.accent='#ffb400';db.settings.background='#0d0d0d'}
 // RESET_PIN sets both PINs once; PINs changed later in the app are kept.
 const reset=process.env.RESET_PIN;
 if(reset&&!(db.resetDone&&hash(reset,db.resetDone.salt)===db.resetDone.hash)){db.pins={owner:makePin(reset),kitchen:makePin(reset)};db.resetDone=makePin(reset)}

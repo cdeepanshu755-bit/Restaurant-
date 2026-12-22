@@ -6,7 +6,7 @@ async function api(url,body){
   const j=await r.json();if(!r.ok)throw Object.assign(new Error(j.error),{status:r.status});return j;
 }
 const pic=(d,c='plate')=>d.img?`<img class="${c}" src="/img?id=${encodeURIComponent(d.id)}&v=${d.img}" alt="${esc(d.name)}">`:`<div class="${c}" aria-hidden="true">${esc(d.emoji)}</div>`;
-function theme(S){const s=document.documentElement.style;s.setProperty('--accent',S.accent);s.setProperty('--bg',S.background);document.title=S.name}
+function theme(S){const s=document.documentElement.style;s.setProperty('--accent',S.accent);s.setProperty('--bg',S.background);const c=parseInt(S.accent.slice(1),16);s.setProperty('--on',(c>>16)*.3+(c>>8&255)*.59+(c&255)*.11>140?'#111':'#fff');document.title=S.name}
 const lines=o=>o.help?'<b>🙋 Table needs help</b>':o.items.map(i=>`<div><b>${i.qty} ×</b> ${esc(i.name)} <span class="muted">${esc(i.opts)}</span></div>`).join('');
 const ago=t=>Math.max(0,Math.round((Date.now()-t)/60000))+' min ago';
 function loginForm(role,done){
