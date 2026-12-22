@@ -17,6 +17,9 @@ let db=fs.existsSync(FILE)?JSON.parse(fs.readFileSync(FILE,'utf8')):fresh();
 db.images=db.images||{};
 for(const[k,v]of Object.entries({headline:'Fresh and',highlight:'hot food',subline:'straight to your table'}))db.settings[k]??=v;
 if(db.settings.accent==='#ff5a1f'&&db.settings.background==='#170b1f'){db.settings.accent='#ff2d37';db.settings.background='#111113'}
+// RESET_PIN sets both PINs once; PINs changed later in the app are kept.
+const reset=process.env.RESET_PIN;
+if(reset&&!(db.resetDone&&hash(reset,db.resetDone.salt)===db.resetDone.hash)){db.pins={owner:makePin(reset),kitchen:makePin(reset)};db.resetDone=makePin(reset)}
 const save=()=>{fs.writeFileSync(FILE+'.tmp',JSON.stringify(db,null,1));fs.renameSync(FILE+'.tmp',FILE)};save();
 const sessions=new Map(),fails=new Map();
 const tableKey=n=>crypto.createHmac('sha256',db.secret).update('table'+n).digest('hex').slice(0,12);
