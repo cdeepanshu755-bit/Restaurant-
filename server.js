@@ -10,10 +10,13 @@ function fresh(){
   const menu=[['Starters','Paneer tikka',240,1],['Starters','Chicken 65',260,0],['Mains','Dal makhani',220,1],['Mains','Butter chicken',340,0],['Mains','Vegetable biryani',250,1],['Breads','Butter naan',60,1],['Drinks','Sweet lassi',90,1],['Desserts','Gulab jamun',100,1]]
     .map(([cat,name,price,veg],i)=>({id:'d'+i,cat,name,price,veg:!!veg,desc:'',addons:cat==='Mains'?'Extra gravy:40':'',spice:cat==='Mains'||cat==='Starters',status:'on',emoji:{Starters:'🍢',Mains:'🍛',Breads:'🫓',Drinks:'🥤',Desserts:'🍨'}[cat]}));
   return{secret:rand(32),pins:{owner:makePin(owner),kitchen:makePin(kitchen)},next:101,orders:[],menu,
-    settings:{name:'Your Restaurant',tagline:'Scan, order, enjoy.',accent:'#ff5a1f',background:'#170b1f',currency:'₹',tax:5,tables:12,
+    settings:{name:'Your Restaurant',tagline:'Scan, order, enjoy.',accent:'#ff2d37',background:'#111113',headline:'Fresh and',highlight:'hot food',subline:'straight to your table',currency:'₹',tax:5,tables:12,
       notice:'',payText:'Please pay at the counter.',showNotes:true,showSpice:true,showAddons:true,showVegFilter:true,showHelp:true,ordering:true}};
 }
 let db=fs.existsSync(FILE)?JSON.parse(fs.readFileSync(FILE,'utf8')):fresh();
+db.images=db.images||{};
+for(const[k,v]of Object.entries({headline:'Fresh and',highlight:'hot food',subline:'straight to your table'}))db.settings[k]??=v;
+if(db.settings.accent==='#ff5a1f'&&db.settings.background==='#170b1f'){db.settings.accent='#ff2d37';db.settings.background='#111113'}
 const save=()=>{fs.writeFileSync(FILE+'.tmp',JSON.stringify(db,null,1));fs.renameSync(FILE+'.tmp',FILE)};save();
 const sessions=new Map(),fails=new Map();
 const tableKey=n=>crypto.createHmac('sha256',db.secret).update('table'+n).digest('hex').slice(0,12);
@@ -53,6 +56,9 @@ const api={
     db.settings.tables=Math.round(db.settings.tables);for(const k of['accent','background'])if(!/^#[0-9a-f]{6}$/i.test(db.settings[k]))db.settings[k]='#444444';save();return{ok:true}},
   'POST /api/dish':(req,q,b)=>{need(req,'owner');if(!text(b.name,60).trim())throw new Bad('Dish name is required');
     const d={id:b.id||'d'+rand(4),cat:text(b.cat,30)||'Other',name:text(b.name,60),price:Math.max(0,+b.price||0),veg:!!b.veg,spice:!!b.spice,desc:text(b.desc,160),addons:text(b.addons,200),emoji:text(b.emoji,8)||'🍽️',status:['on','soldout','archived'].includes(b.status)?b.status:'on'};
+    d.img=db.menu.find(x=>x.id===d.id)?.img||0;
+    if(b.removePhoto){delete db.images[d.id];d.img=0}
+    else if(b.photo){if(!/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(b.photo))throw new Bad('That photo could not be used');db.images[d.id]=b.photo.split(',')[1];d.img=Date.now()}
     const i=db.menu.findIndex(x=>x.id===d.id);i<0?db.menu.push(d):db.menu[i]=d;save();return{ok:true}},
   'POST /api/pins':(req,q,b)=>{need(req,'owner');if(!['owner','kitchen'].includes(b.role)||!/^\d{6,10}$/.test(b.pin))throw new Bad('PIN must be 6 to 10 digits');
     db.pins[b.role]=makePin(b.pin);for(const[t,s]of sessions)if(s.role===b.role&&t!==req.headers.authorization)sessions.delete(t);save();return{ok:true}},
@@ -60,8 +66,10 @@ const api={
 const files={'/':'customer.html','/owner':'owner.html','/kitchen':'kitchen.html','/common.js':'common.js','/style.css':'style.css'};
 http.createServer((req,res)=>{
   const send=(code,body,type='application/json')=>{res.writeHead(code,{'Content-Type':type+'; charset=utf-8','Cache-Control':'no-store'});res.end(body)};
-  let raw='';req.on('data',c=>{raw+=c;if(raw.length>20000)req.destroy()});
+  let raw='';req.on('data',c=>{raw+=c;if(raw.length>(req.url==='/api/dish'?300000:20000))req.destroy()});
   req.on('end',()=>{try{const u=new URL(req.url,'http://x'),h=api[req.method+' '+u.pathname];
+    if(req.method==='GET'&&u.pathname==='/img'){const i=u.searchParams.get('id');
+      if(Object.hasOwn(db.images,i)){res.writeHead(200,{'Content-Type':'image/jpeg','Cache-Control':'max-age=31536000'});return res.end(Buffer.from(db.images[i],'base64'))}}
     if(h)return send(200,JSON.stringify(h(req,u.searchParams,raw?JSON.parse(raw):{})));
     const f=files[u.pathname];if(!f)return send(404,'Not found','text/plain');
     send(200,fs.readFileSync(path.join(__dirname,'public',f)),f.endsWith('.js')?'text/javascript':f.endsWith('.css')?'text/css':'text/html');
